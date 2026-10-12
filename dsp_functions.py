@@ -1,6 +1,40 @@
+import math
 from typing import TypeAlias
 
 Signal: TypeAlias = tuple[list[int], list[float]]
+
+
+def generate_sinusoidal_signal(
+    amplitude: float,
+    phase: float,
+    analog_frequency: float,
+    sampling_frequency: float,
+    sample_count: int,
+    use_cosine: bool = False
+) -> Signal:
+    """Generate x[n] = A sin/cos(2*pi*f*n/Fs + theta)."""
+    if sampling_frequency <= 0:
+        raise ValueError("The sampling frequency must be greater than zero.")
+    if analog_frequency < 0:
+        raise ValueError("The analog frequency cannot be negative.")
+    if sampling_frequency <= 2 * analog_frequency:
+        raise ValueError(
+            "The sampling frequency must be greater than twice the "
+            "analog frequency (Nyquist sampling theorem)."
+        )
+    if sample_count <= 0:
+        raise ValueError("The number of samples must be greater than zero.")
+
+    indices = list(range(sample_count))
+    samples = []
+    for index in indices:
+        angle = (
+            2 * math.pi * analog_frequency * index / sampling_frequency
+            + phase
+        )
+        value = math.cos(angle) if use_cosine else math.sin(angle)
+        samples.append(amplitude * value)
+    return indices, samples
 
 def add_signals(signals: list[Signal]) -> Signal:
     res: dict[int, float] = {}
