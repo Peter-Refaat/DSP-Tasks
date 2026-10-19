@@ -2,6 +2,8 @@ import math
 from typing import TypeAlias
 
 Signal: TypeAlias = tuple[list[int], list[float]]
+QuantizationResult: TypeAlias = tuple[Signal, Signal, list[str]]
+QuantizationDetails: TypeAlias = tuple[list[int], list[str], Signal, Signal]
 
 
 def generate_sinusoidal_signal(
@@ -79,3 +81,48 @@ def reverse_signal(signal: Signal) -> Signal:
     res_indices = [index for index, _ in res]
     res_samples = [sample for _, sample in res]
     return res_indices, res_samples
+
+
+def quantize_signal(signal: Signal, levels: int) -> QuantizationResult:
+    if not isinstance(levels, int) or levels < 2:
+        raise ValueError("The number of quantization levels must be at least 2.")
+
+    indices, samples = signal
+    minimum = min(samples)
+    maximum = max(samples)
+    quantized_samples: list[float] = []
+    errors: list[float] = []
+    encoded_samples: list[str] = []
+
+    if minimum == maximum:
+        quantized_samples = samples.copy()
+        errors = [0.0 for _ in samples]
+        encoded_samples = ["0" * (levels - 1).bit_length() for _ in samples]
+    else:
+        delta = (maximum - minimum) / levels
+        code_width = (levels - 1).bit_length()
+        for sample in samples:
+            level = min(int((sample - minimum) / delta), levels - 1)
+            quantized = minimum + (level + 0.5) * delta
+            quantized_samples.append(quantized)
+            errors.append(quantized - sample)
+            encoded_samples.append(format(level, f"0{code_width}b"))
+
+    return (
+        (indices.copy(), quantized_samples),
+        (indices.copy(), errors),
+        encoded_samples
+    )
+
+
+# 1-based indices to be compatible with the test cases
+def quantize_signal_with_intervals(
+    signal: Signal,
+    levels: int
+) -> QuantizationDetails:
+    quantized, error, encoded = quantize_signal(signal, levels)
+    interval_indices = [
+        int(code, 2) + 1
+        for code in encoded
+    ]
+    return interval_indices, encoded, quantized, error
