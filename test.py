@@ -4,6 +4,10 @@ from dsp_functions import (
     multiply_signal_by_const,
     shift_signal,
     reverse_signal,
+    moving_average,
+    first_derivative,
+    second_derivative,
+    convolute,
     quantize_signal,
     quantize_signal_with_intervals
 )
@@ -12,12 +16,7 @@ import importlib.util
 from pathlib import Path
 
 from DSP_Task_TEST_functions import (
-    ReadSignalFile,
-    AddSignalSamplesAreEqual,
-    SubSignalSamplesAreEqual,
-    MultiplySignalByConst,
-    ShiftSignalByConst,
-    Folding
+    ReadSignalFile
 )
 
 
@@ -31,6 +30,25 @@ def load_quantization_test(test_path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def CompareSignals(test_name, expected_path, actual_signal, eps=0.001):
+    expected_indices, expected_samples = ReadSignalFile(str(expected_path))
+    actual_indices, actual_samples = actual_signal
+
+    passed = (
+        actual_indices == expected_indices
+        and len(actual_samples) == len(expected_samples)
+        and all(
+            abs(actual - expected) < eps
+            for actual, expected in zip(actual_samples, expected_samples)
+        )
+    )
+    if passed:
+        print(f"{test_name} Test case passed successfully")
+    else:
+        print(f"{test_name} Test case failed")
+    return passed
 
 
 # ============================================================
@@ -50,11 +68,10 @@ result = add_signals([
     signal2
 ])
 
-AddSignalSamplesAreEqual(
-    "Signal1.txt",
-    "Signal2.txt",
-    result[0],
-    result[1]
+CompareSignals(
+    "Addition",
+    Path(__file__).parent / "add.txt",
+    result
 )
 
 
@@ -67,11 +84,10 @@ result = subtract_signals(
     signal2
 )
 
-SubSignalSamplesAreEqual(
-    "Signal1.txt",
-    "Signal2.txt",
-    result[0],
-    result[1]
+CompareSignals(
+    "Subtraction",
+    Path(__file__).parent / "subtract.txt",
+    result
 )
 
 
@@ -84,10 +100,10 @@ result = multiply_signal_by_const(
     5
 )
 
-MultiplySignalByConst(
-    5,
-    result[0],
-    result[1]
+CompareSignals(
+    "Multiply by 5",
+    Path(__file__).parent / "mul5.txt",
+    result
 )
 
 
@@ -100,10 +116,10 @@ result = shift_signal(
     3
 )
 
-ShiftSignalByConst(
-    3,
-    result[0],
-    result[1]
+CompareSignals(
+    "Shift by 3",
+    Path(__file__).parent / "advance3.txt",
+    result
 )
 
 
@@ -116,10 +132,10 @@ result = shift_signal(
     -3
 )
 
-ShiftSignalByConst(
-    -3,
-    result[0],
-    result[1]
+CompareSignals(
+    "Shift by -3",
+    Path(__file__).parent / "delay3.txt",
+    result
 )
 
 
@@ -131,9 +147,10 @@ result = reverse_signal(
     signal1
 )
 
-Folding(
-    result[0],
-    result[1]
+CompareSignals(
+    "Folding",
+    Path(__file__).parent / "folding.txt",
+    result
 )
 
 
@@ -174,4 +191,54 @@ quantization_test2.QuantizationTest2(
     encoded2,
     quantized2[1],
     error2[1]
+)
+
+
+# ============================================================
+# TASK 5 TESTCASES
+# ============================================================
+
+task5_root = Path(__file__).parent
+
+moving_average_root = task5_root / "Moving Average testcases"
+moving_average_input = ReadSignalFile(
+    str(moving_average_root / "MovingAvg_input.txt")
+)
+CompareSignals(
+    "Moving average (window size 3)",
+    moving_average_root / "MovingAvg_out1.txt",
+    moving_average(moving_average_input, 3)
+)
+CompareSignals(
+    "Moving average (window size 5)",
+    moving_average_root / "MovingAvg_out2.txt",
+    moving_average(moving_average_input, 5)
+)
+
+derivative_root = task5_root / "Derivative testcases"
+derivative_input = ReadSignalFile(
+    str(derivative_root / "Derivative_input.txt")
+)
+CompareSignals(
+    "First derivative",
+    derivative_root / "1st_derivative_out.txt",
+    first_derivative(derivative_input)
+)
+CompareSignals(
+    "Second derivative",
+    derivative_root / "2nd_derivative_out.txt",
+    second_derivative(derivative_input)
+)
+
+convolution_root = task5_root / "Convolution testcases"
+convolution_signal1 = ReadSignalFile(
+    str(convolution_root / "Signal 1.txt")
+)
+convolution_signal2 = ReadSignalFile(
+    str(convolution_root / "Signal 2.txt")
+)
+CompareSignals(
+    "Convolution",
+    convolution_root / "Conv_output.txt",
+    convolute(convolution_signal1, convolution_signal2)
 )

@@ -14,6 +14,10 @@ from dsp_functions import (
     subtract_signals,
     shift_signal,
     reverse_signal,
+    moving_average,
+    first_derivative,
+    second_derivative,
+    convolute,
     generate_sinusoidal_signal,
     quantize_signal
 )
@@ -338,6 +342,26 @@ class DSPApp:
             text="Reverse selected signal",
             command=self.reverse_selected_signal
         ).pack(fill=tk.X)
+        ttk.Button(
+            operations_section,
+            text="Moving average",
+            command=self.moving_average_selected_signal
+        ).pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(
+            operations_section,
+            text="First derivative",
+            command=self.first_derivative_selected_signal
+        ).pack(fill=tk.X, pady=(5, 0))
+        ttk.Button(
+            operations_section,
+            text="Second derivative",
+            command=self.second_derivative_selected_signal
+        ).pack(fill=tk.X, pady=(5, 0))
+        ttk.Button(
+            operations_section,
+            text="Convolve first two selected",
+            command=self.convolve_selected_signals
+        ).pack(fill=tk.X, pady=(5, 0))
         ttk.Button(
             operations_section,
             text="Quantize selected signal",
@@ -940,6 +964,81 @@ class DSPApp:
         )
         self.status_text.set(
             f"Displayed the reversed Signal {index + 1}."
+        )
+
+    # ========================================================
+    # TASK 5 OPERATIONS
+    # ========================================================
+
+    def moving_average_selected_signal(self):
+        index = self.get_selected_index()
+        if index is None:
+            return
+
+        window_size = simpledialog.askinteger(
+            "Moving Average",
+            "Enter the window size:",
+            minvalue=1,
+            parent=self.root
+        )
+        if window_size is None:
+            return
+
+        try:
+            result = moving_average(self.signals[index], window_size)
+        except ValueError as exception:
+            messagebox.showerror("Moving Average Error", str(exception))
+            return
+
+        self.plot_signal(result, f"Moving Average Signal {index + 1}")
+        self.status_text.set(
+            f"Displayed moving average of Signal {index + 1} "
+            f"with window size {window_size}."
+        )
+
+    def first_derivative_selected_signal(self):
+        index = self.get_selected_index()
+        if index is None:
+            return
+
+        result = first_derivative(self.signals[index])
+        self.plot_signal(result, f"First Derivative Signal {index + 1}")
+        self.status_text.set(
+            f"Displayed the first derivative of Signal {index + 1}."
+        )
+
+    def second_derivative_selected_signal(self):
+        index = self.get_selected_index()
+        if index is None:
+            return
+
+        result = second_derivative(self.signals[index])
+        self.plot_signal(result, f"Second Derivative Signal {index + 1}")
+        self.status_text.set(
+            f"Displayed the second derivative of Signal {index + 1}."
+        )
+
+    def convolve_selected_signals(self):
+        selected = self.get_selected_indices()
+        if len(selected) != 2:
+            messagebox.showwarning(
+                "Invalid Selection",
+                "Select exactly two signals to convolve."
+            )
+            return
+
+        first_index, second_index = selected
+        result = convolute(
+            self.signals[first_index],
+            self.signals[second_index]
+        )
+        self.plot_signal(
+            result,
+            f"Convolution Signal {first_index + 1} * Signal {second_index + 1}"
+        )
+        self.status_text.set(
+            f"Displayed the convolution of Signal {first_index + 1} "
+            f"and Signal {second_index + 1}."
         )
 
     # ========================================================

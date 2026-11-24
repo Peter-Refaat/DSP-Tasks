@@ -83,6 +83,69 @@ def reverse_signal(signal: Signal) -> Signal:
     return res_indices, res_samples
 
 
+def moving_average(signal: Signal, window_size: int) -> Signal:
+    if not isinstance(window_size, int) or isinstance(window_size, bool):
+        raise ValueError("The moving-average window size must be a whole number.")
+
+    indices, samples = signal
+    if window_size <= 0:
+        raise ValueError("The moving-average window size must be greater than zero.")
+    if window_size > len(samples):
+        raise ValueError(
+            "The moving-average window size cannot exceed the number of samples."
+        )
+
+    output_indices = indices[:len(samples) - window_size + 1]
+    output_samples = [
+        sum(samples[start:start + window_size]) / window_size
+        for start in range(len(samples) - window_size + 1)
+    ]
+    return output_indices, output_samples
+
+# y[n] = x[n] - x[n - 1]
+def first_derivative(signal: Signal) -> Signal:
+    indices, samples = signal
+    return (
+        indices[:max(0, len(samples) - 1)],
+        [
+            samples[index + 1] - samples[index]
+            for index in range(len(samples) - 1)
+        ]
+    )
+
+# y[n] = x[n - 1] + x[n + 1] - 2 * x[n]
+def second_derivative(signal: Signal) -> Signal:
+    indices, samples = signal
+    return (
+        indices[:max(0, len(samples) - 2)],
+        [
+            samples[index + 2]
+            - 2 * samples[index + 1]
+            + samples[index]
+            for index in range(len(samples) - 2)
+        ]
+    )
+
+
+def convolute(signal1: Signal, signal2: Signal) -> Signal:
+    indices1, samples1 = signal1
+    indices2, samples2 = signal2
+    if not samples1 or not samples2:
+        return [], []
+
+    output_start = indices1[0] + indices2[0]
+    output_samples = [0.0] * (len(samples1) + len(samples2) - 1)
+    for index1, sample1 in enumerate(samples1):
+        for index2, sample2 in enumerate(samples2):
+            output_samples[index1 + index2] += sample1 * sample2
+
+    output_indices = [
+        output_start + offset
+        for offset in range(len(output_samples))
+    ]
+    return output_indices, output_samples
+
+
 def quantize_signal(signal: Signal, levels: int) -> QuantizationResult:
     if not isinstance(levels, int) or levels < 2:
         raise ValueError("The number of quantization levels must be at least 2.")
