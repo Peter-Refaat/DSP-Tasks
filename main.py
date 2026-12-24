@@ -19,7 +19,10 @@ from dsp_functions import (
     second_derivative,
     convolute,
     generate_sinusoidal_signal,
-    quantize_signal
+    quantize_signal,
+    discrete_fourier_transform,
+    inverse_discrete_fourier_transform,
+    get_frequency_bins
 )
 
 
@@ -367,6 +370,16 @@ class DSPApp:
             text="Quantize selected signal",
             command=self.quantize_selected_signal
         ).pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(
+            operations_section,
+            text="DFT",
+            command=self.dft_selected_signal
+        ).pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(
+            operations_section,
+            text="IDFT",
+            command=self.idft_selected_signal
+        ).pack(fill=tk.X, pady=(5, 0))
 
         ttk.Button(
             self.process_tab,
@@ -1039,6 +1052,74 @@ class DSPApp:
         self.status_text.set(
             f"Displayed the convolution of Signal {first_index + 1} "
             f"and Signal {second_index + 1}."
+        )
+
+    # =========================================================
+    # FOURIER TRANSFORM
+    # =========================================================
+
+    def dft_selected_signal(self):
+        index = self.get_selected_index()
+        if index is None:
+            return
+
+        sampling_frequency = simpledialog.askfloat(
+            "Discrete Fourier Transform",
+            "Enter the sampling frequency (Hz):",
+            minvalue=0.000001,
+            parent=self.root
+        )
+        if sampling_frequency is None:
+            return
+
+        amplitudes, phases = discrete_fourier_transform(
+            self.signals[index],
+            sampling_frequency
+        )
+        sample_count = len(amplitudes)
+        frequencies = get_frequency_bins(
+            sample_count,
+            sampling_frequency
+        )
+        amplitude_signal: Signal = (frequencies, amplitudes)
+        phase_signal: Signal = (frequencies, phases)
+
+        self.plot_signals(
+            [amplitude_signal, phase_signal],
+            ["Amplitude spectrum", "Phase spectrum"]
+        )
+        self.status_text.set(
+            f"Displayed DFT amplitude and phase spectra for "
+            f"Signal {index + 1} at Fs={sampling_frequency:g} Hz."
+        )
+
+    def idft_selected_signal(self):
+        index = self.get_selected_index()
+        if index is None:
+            return
+
+        amplitudes, phases = discrete_fourier_transform(
+            self.signals[index]
+        )
+        reconstructed_samples = inverse_discrete_fourier_transform(
+            amplitudes,
+            phases
+        )
+        reconstructed_indices = list(range(len(reconstructed_samples)))
+        reconstructed: Signal = (
+            reconstructed_indices,
+            reconstructed_samples
+        )
+
+        self.plot_signals(
+            [self.signals[index], reconstructed],
+            [
+                f"Original Signal {index + 1}",
+                f"IDFT Reconstruction Signal {index + 1}"
+            ]
+        )
+        self.status_text.set(
+            f"Reconstructed Signal {index + 1} using DFT followed by IDFT."
         )
 
     # ========================================================

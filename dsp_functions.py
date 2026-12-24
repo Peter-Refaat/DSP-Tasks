@@ -1,4 +1,5 @@
 import math
+import cmath
 from typing import TypeAlias
 
 Signal: TypeAlias = tuple[list[int], list[float]]
@@ -189,3 +190,92 @@ def quantize_signal_with_intervals(
         for code in encoded
     ]
     return interval_indices, encoded, quantized, error
+
+
+def _discrete_transform(
+    coefficients: list[complex],
+    inverse: bool = False
+) -> list[complex]:
+    """Apply the forward or inverse discrete Fourier transform."""
+    count = len(coefficients)
+    if count == 0:
+        return []
+
+    direction = 1 if inverse else -1
+    transformed = []
+    for output_index in range(count):
+        value = sum(
+            coefficient * cmath.exp(
+                direction * 2j * math.pi * output_index * input_index / count
+            )
+            for input_index, coefficient in enumerate(coefficients)
+        )
+        transformed.append(value / count if inverse else value)
+    return transformed
+
+
+def discrete_fourier_transform(
+    signal: Signal | list[float],
+    sampling_frequency: float | None = None
+) -> tuple[list[float], list[float]]:
+    """Compute DFT amplitudes and phases for real samples."""
+    if sampling_frequency is not None and sampling_frequency <= 0:
+        raise ValueError("The sampling frequency must be greater than zero.")
+
+    samples = signal[1] if isinstance(signal, tuple) else signal
+    coefficients = _discrete_transform(
+        [complex(sample) for sample in samples]
+    )
+    if not coefficients:
+        return [], []
+
+    amplitudes: list[float] = []
+    phases: list[float] = []
+    for coefficient in coefficients:
+        amplitude = abs(coefficient)
+        phase = math.atan2(coefficient.imag, coefficient.real)
+
+        if abs(amplitude) < 1e-12:
+            amplitude = 0.0
+        if abs(phase) < 1e-12:
+            phase = 0.0
+        amplitudes.append(amplitude)
+        phases.append(phase)
+
+    return amplitudes, phases
+
+
+def inverse_discrete_fourier_transform(
+    amplitudes: list[float],
+    phases: list[float]
+) -> list[float]:
+    """Reconstruct real samples from DFT amplitudes and phases."""
+    if len(amplitudes) != len(phases):
+        raise ValueError("Amplitudes and phases must contain the same length.")
+
+    sample_count = len(amplitudes)
+    if sample_count == 0:
+        return []
+
+    coefficients = [
+        amplitude * cmath.exp(1j * phase)
+        for amplitude, phase in zip(amplitudes, phases)
+    ]
+    return [
+        0.0 if abs(sample.real) < 1e-12 else sample.real
+        for sample in _discrete_transform(coefficients, inverse=True)
+    ]
+
+
+def get_frequency_bins(
+    sample_count: int,
+    sampling_frequency: float
+) -> list[float]:
+    if sampling_frequency <= 0:
+        raise ValueError("The sampling frequency must be greater than zero.")
+    if sample_count <= 0:
+        raise ValueError("The number of samples must be greater than zero.")
+    return [
+        sampling_frequency * frequency_index / sample_count
+        for frequency_index in range(sample_count)
+    ]
