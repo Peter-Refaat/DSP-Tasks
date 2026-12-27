@@ -1,6 +1,11 @@
 #!/usr/bin/env python
 # coding: utf-8
 # %%
+from pathlib import Path
+
+BASIC_OPERATIONS_TESTCASES = (
+    Path(__file__).parent / "Basic Operations testcases"
+)
 
 # %%
 
@@ -49,7 +54,7 @@ def ReadSignalFile(file_name):
 
 def AddSignalSamplesAreEqual(userFirstSignal,userSecondSignal,Your_indices,Your_samples):
     if(userFirstSignal=='Signal1.txt' and userSecondSignal=='Signal2.txt'):
-        file_name="add.txt"  # write here the path of the add output file
+        file_name = BASIC_OPERATIONS_TESTCASES / "add.txt"
     expected_indices,expected_samples=ReadSignalFile(file_name)          
     if (len(expected_samples)!=len(Your_samples)) and (len(expected_indices)!=len(Your_indices)):
         print("Addition Test case failed, your signal have different length from the expected one")
@@ -73,7 +78,7 @@ def AddSignalSamplesAreEqual(userFirstSignal,userSecondSignal,Your_indices,Your_
 
 def SubSignalSamplesAreEqual(userFirstSignal,userSecondSignal,Your_indices,Your_samples):
     if(userFirstSignal=='Signal1.txt' and userSecondSignal=='Signal2.txt'):
-        file_name="subtract.txt" # write here the path of the subtract output file
+        file_name = BASIC_OPERATIONS_TESTCASES / "subtract.txt"
         
     expected_indices,expected_samples=ReadSignalFile(file_name)   
     
@@ -100,7 +105,7 @@ def SubSignalSamplesAreEqual(userFirstSignal,userSecondSignal,Your_indices,Your_
 
 def MultiplySignalByConst(User_Const,Your_indices,Your_samples):
     if(User_Const==5):
-        file_name="mul5.txt"  # write here the path of the mul5 output file
+        file_name = BASIC_OPERATIONS_TESTCASES / "mul5.txt"
         
     expected_indices,expected_samples=ReadSignalFile(file_name)      
     if (len(expected_samples)!=len(Your_samples)) and (len(expected_indices)!=len(Your_indices)):
@@ -126,9 +131,9 @@ def MultiplySignalByConst(User_Const,Your_indices,Your_samples):
 
 def ShiftSignalByConst(Shift_value,Your_indices,Your_samples):
     if(Shift_value==3):  #x(n+k)
-        file_name="advance3.txt" # write here the path of delay3 output file
+        file_name = BASIC_OPERATIONS_TESTCASES / "advance3.txt"
     elif(Shift_value==-3): #x(n-k)
-        file_name="delay3.txt" # write here the path of advance3 output file
+        file_name = BASIC_OPERATIONS_TESTCASES / "delay3.txt"
         
     expected_indices,expected_samples=ReadSignalFile(file_name)      
     if (len(expected_samples)!=len(Your_samples)) and (len(expected_indices)!=len(Your_indices)):
@@ -152,7 +157,7 @@ def ShiftSignalByConst(Shift_value,Your_indices,Your_samples):
 
 
 def Folding(Your_indices,Your_samples):
-    file_name = "folding.txt"  # write here the path of the folding output file
+    file_name = BASIC_OPERATIONS_TESTCASES / "folding.txt"
     expected_indices,expected_samples=ReadSignalFile(file_name)      
     if (len(expected_samples)!=len(Your_samples)) and (len(expected_indices)!=len(Your_indices)):
         print("Folding Test case failed, your signal have different length from the expected one")

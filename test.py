@@ -119,8 +119,9 @@ def CompareSignals(test_name, expected_path, actual_signal, eps=0.001):
 # LOAD INPUT SIGNALS
 # ============================================================
 
-signal1 = ReadSignalFile("./Signal1.txt")
-signal2 = ReadSignalFile("./Signal2.txt")
+basic_operations_root = Path(__file__).parent / "Basic Operations testcases"
+signal1 = ReadSignalFile(str(basic_operations_root / "Signal1.txt"))
+signal2 = ReadSignalFile(str(basic_operations_root / "Signal2.txt"))
 
 
 # ============================================================
@@ -134,7 +135,7 @@ result = add_signals([
 
 CompareSignals(
     "Addition",
-    Path(__file__).parent / "add.txt",
+    basic_operations_root / "add.txt",
     result
 )
 
@@ -150,7 +151,7 @@ result = subtract_signals(
 
 CompareSignals(
     "Subtraction",
-    Path(__file__).parent / "subtract.txt",
+    basic_operations_root / "subtract.txt",
     result
 )
 
@@ -166,7 +167,7 @@ result = multiply_signal_by_const(
 
 CompareSignals(
     "Multiply by 5",
-    Path(__file__).parent / "mul5.txt",
+    basic_operations_root / "mul5.txt",
     result
 )
 
@@ -182,7 +183,7 @@ result = shift_signal(
 
 CompareSignals(
     "Shift by 3",
-    Path(__file__).parent / "advance3.txt",
+    basic_operations_root / "advance3.txt",
     result
 )
 
@@ -198,7 +199,7 @@ result = shift_signal(
 
 CompareSignals(
     "Shift by -3",
-    Path(__file__).parent / "delay3.txt",
+    basic_operations_root / "delay3.txt",
     result
 )
 
@@ -213,7 +214,7 @@ result = reverse_signal(
 
 CompareSignals(
     "Folding",
-    Path(__file__).parent / "folding.txt",
+    basic_operations_root / "folding.txt",
     result
 )
 
