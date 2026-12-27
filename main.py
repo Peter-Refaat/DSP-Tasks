@@ -37,9 +37,9 @@ class DSPApp:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("DSP Studio")
-        self.root.geometry("1400x860")
-        self.root.minsize(1120, 700)
-        self.root.configure(bg="#050505")
+        self.root.geometry("1480x900")
+        self.root.minsize(1180, 760)
+        self.root.configure(bg="#0b1220")
 
         self._configure_styles()
 
@@ -52,6 +52,9 @@ class DSPApp:
         self.current_plot_titles: list[str] = []
         self.status_text = tk.StringVar(
             value="Ready. Load or generate a signal to begin."
+        )
+        self.selection_summary = tk.StringVar(
+            value="0 signals loaded · 0 selected"
         )
         self.plot_title = tk.StringVar(value="No signal displayed")
 
@@ -104,68 +107,68 @@ class DSPApp:
             padx=(0, 18)
         )
         self.sidebar_frame.grid_propagate(False)
-        self.sidebar_frame.configure(width=320)
-        self.sidebar_frame.rowconfigure(0, weight=1)
+        self.sidebar_frame.configure(width=380)
         self.sidebar_frame.columnconfigure(0, weight=1)
-
-        self.sidebar_canvas = tk.Canvas(
-            self.sidebar_frame,
-            background="#050505",
-            highlightthickness=0,
-            borderwidth=0
-        )
-        self.sidebar_canvas.grid(row=0, column=0, sticky="nsew")
-
-        sidebar_scrollbar = ttk.Scrollbar(
-            self.sidebar_frame,
-            orient=tk.VERTICAL,
-            command=self.sidebar_canvas.yview
-        )
-        sidebar_scrollbar.grid(row=0, column=1, sticky="ns")
-        self.sidebar_canvas.configure(
-            yscrollcommand=sidebar_scrollbar.set
-        )
-
+        self.sidebar_frame.rowconfigure(0, weight=1)
         self.control_frame = ttk.Frame(
-            self.sidebar_canvas,
+            self.sidebar_frame,
             style="SidebarContent.TFrame",
-            padding=16
+            padding=(14, 12)
         )
-        sidebar_window = self.sidebar_canvas.create_window(
-            (0, 0),
-            window=self.control_frame,
-            anchor="nw"
-        )
-        self.control_frame.bind(
-            "<Configure>",
-            lambda event: self.sidebar_canvas.configure(
-                scrollregion=self.sidebar_canvas.bbox("all")
-            )
-        )
-        self.sidebar_canvas.bind(
-            "<Configure>",
-            lambda event: self.sidebar_canvas.itemconfigure(
-                sidebar_window,
-                width=event.width
-            )
-        )
-        self.sidebar_canvas.bind(
-            "<Enter>",
-            self._enable_sidebar_scrolling
-        )
-        self.sidebar_canvas.bind(
-            "<Leave>",
-            self._disable_sidebar_scrolling
-        )
+        self.control_frame.grid(row=0, column=0, sticky="nsew")
+        self.control_frame.rowconfigure(1, weight=1)
+        self.control_frame.columnconfigure(0, weight=1)
 
         self.tabs = ttk.Notebook(self.control_frame)
         self.tabs.pack(fill=tk.BOTH, expand=True)
-        self.signals_tab = ttk.Frame(self.tabs, padding=12)
         self.generate_tab = ttk.Frame(self.tabs, padding=12)
         self.process_tab = ttk.Frame(self.tabs, padding=12)
-        self.tabs.add(self.signals_tab, text="Signals")
         self.tabs.add(self.generate_tab, text="Generate")
         self.tabs.add(self.process_tab, text="Process")
+        self.process_tab.rowconfigure(0, weight=1)
+        self.process_tab.columnconfigure(0, weight=1)
+
+        self.process_canvas = tk.Canvas(
+            self.process_tab,
+            background="#111c30",
+            highlightthickness=0,
+            borderwidth=0
+        )
+        self.process_canvas.grid(row=0, column=0, sticky="nsew")
+        process_scrollbar = ttk.Scrollbar(
+            self.process_tab,
+            orient=tk.VERTICAL,
+            command=self.process_canvas.yview
+        )
+        process_scrollbar.grid(row=0, column=1, sticky="ns")
+        self.process_canvas.configure(
+            yscrollcommand=process_scrollbar.set
+        )
+        self.process_content = ttk.Frame(
+            self.process_canvas,
+            style="SidebarContent.TFrame",
+            padding=(12, 12, 10, 12)
+        )
+        self.process_window = self.process_canvas.create_window(
+            (0, 0),
+            window=self.process_content,
+            anchor="nw"
+        )
+        self.process_content.bind(
+            "<Configure>",
+            lambda _event: self.process_canvas.configure(
+                scrollregion=self.process_canvas.bbox("all")
+            )
+        )
+        self.process_canvas.bind(
+            "<Configure>",
+            lambda event: self.process_canvas.itemconfigure(
+                self.process_window,
+                width=event.width
+            )
+        )
+        self.process_canvas.bind("<Enter>", self._enable_process_scrolling)
+        self.process_canvas.bind("<Leave>", self._disable_process_scrolling)
 
         self.plot_frame = ttk.Frame(
             self.main_frame,
@@ -185,11 +188,11 @@ class DSPApp:
         # ====================================================
 
         signals_section = ttk.LabelFrame(
-            self.signals_tab,
-            text="  Signal Library  ",
-            padding=10
+            self.control_frame,
+            text="Signal library",
+            padding=12
         )
-        signals_section.pack(fill=tk.X, pady=(0, 10))
+        signals_section.pack(fill=tk.X, pady=(0, 10), before=self.tabs)
 
         ttk.Button(
             signals_section,
@@ -200,7 +203,7 @@ class DSPApp:
 
         ttk.Label(
             signals_section,
-            text="Loaded and generated signals",
+            textvariable=self.selection_summary,
             style="Hint.TLabel"
         ).pack(anchor=tk.W)
 
@@ -208,14 +211,56 @@ class DSPApp:
         list_frame.pack(fill=tk.X, pady=(4, 0))
         list_frame.columnconfigure(0, weight=1)
 
-        self.signal_checks_frame = ttk.Frame(list_frame)
-        self.signal_checks_frame.grid(row=0, column=0, sticky="ew")
+        self.signal_checks_canvas = tk.Canvas(
+            list_frame,
+            height=96,
+            background="#111c30",
+            highlightthickness=0,
+            borderwidth=0
+        )
+        self.signal_checks_canvas.grid(row=0, column=0, sticky="ew")
+        signal_scrollbar = ttk.Scrollbar(
+            list_frame,
+            orient=tk.VERTICAL,
+            command=self.signal_checks_canvas.yview
+        )
+        self.signal_scrollbar = signal_scrollbar
+        signal_scrollbar.grid(row=0, column=1, sticky="ns")
+        self.signal_checks_canvas.configure(
+            yscrollcommand=signal_scrollbar.set
+        )
+        self.signal_checks_frame = ttk.Frame(
+            self.signal_checks_canvas,
+            style="SidebarContent.TFrame"
+        )
+        self.signal_checks_window = self.signal_checks_canvas.create_window(
+            (0, 0),
+            window=self.signal_checks_frame,
+            anchor="nw"
+        )
+        self.signal_checks_frame.bind(
+            "<Configure>",
+            lambda _event: self.signal_checks_canvas.configure(
+                scrollregion=self.signal_checks_canvas.bbox("all")
+            )
+        )
+        self.signal_checks_canvas.bind(
+            "<Configure>",
+            lambda event: self.signal_checks_canvas.itemconfigure(
+                self.signal_checks_window,
+                width=event.width
+            )
+        )
 
         ttk.Label(
             signals_section,
-            text="Check one or more signals to display or process them.",
-            style="Hint.TLabel"
-        ).pack(anchor=tk.W, pady=(5, 0))
+            text=(
+                "Select signals to plot or process. Selection order matters "
+                "for two-signal operations."
+            ),
+            style="Hint.TLabel",
+            wraplength=310
+        ).pack(anchor=tk.W, pady=(7, 0))
         selection_buttons = ttk.Frame(signals_section)
         selection_buttons.pack(fill=tk.X, pady=(8, 0))
         ttk.Button(
@@ -278,11 +323,11 @@ class DSPApp:
         # ====================================================
 
         display_section = ttk.LabelFrame(
-            self.process_tab,
-            text="  Display  ",
+            self.process_content,
+            text="Plot",
             padding=10
         )
-        display_section.pack(fill=tk.X, pady=(0, 10))
+        display_section.pack(fill=tk.X, pady=(0, 8))
 
         ttk.Label(
             display_section,
@@ -306,118 +351,91 @@ class DSPApp:
             command=self.refresh_plot
         ).pack(side=tk.LEFT)
 
+        plot_buttons = ttk.Frame(display_section)
+        plot_buttons.pack(fill=tk.X, pady=(6, 0))
+        plot_buttons.columnconfigure(0, weight=1)
+        plot_buttons.columnconfigure(1, weight=1)
         ttk.Button(
-            display_section,
-            text="Display selected signal(s)",
-            command=self.display_selected_signals
-        ).pack(fill=tk.X)
+            plot_buttons,
+            text="Plot selection",
+            command=self.display_selected_signals,
+            style="Accent.TButton"
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        ttk.Button(
+            plot_buttons,
+            text="Clear plot",
+            command=self.clear_plot
+        ).grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
         # ====================================================
         # OPERATIONS
         # ====================================================
 
-        operations_section = ttk.LabelFrame(
-            self.control_frame,
-            text="  Signal Operations  ",
-            padding=10
-        )
-        operations_section.pack(fill=tk.X, pady=(0, 10))
-
-        ttk.Button(
-            operations_section,
-            text="Add selected signals",
-            command=self.add_signals_gui,
-            style="Accent.TButton"
-        ).pack(fill=tk.X, pady=(0, 5))
-
-        ttk.Button(
-            operations_section,
-            text="Subtract first two selected",
-            command=self.subtract_signals_gui
-        ).pack(fill=tk.X, pady=(0, 5))
-
-        ttk.Button(
-            operations_section,
-            text="Multiply selected signal",
-            command=self.multiply_selected_signal
-        ).pack(fill=tk.X, pady=(0, 5))
-        ttk.Button(
-            operations_section,
-            text="Shift selected signal",
-            command=self.shift_selected_signal
-        ).pack(fill=tk.X, pady=(0, 5))
-        ttk.Button(
-            operations_section,
-            text="Reverse selected signal",
-            command=self.reverse_selected_signal
-        ).pack(fill=tk.X)
-        ttk.Button(
-            operations_section,
-            text="Moving average",
-            command=self.moving_average_selected_signal
-        ).pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(
-            operations_section,
-            text="First derivative",
-            command=self.first_derivative_selected_signal
-        ).pack(fill=tk.X, pady=(5, 0))
-        ttk.Button(
-            operations_section,
-            text="Second derivative",
-            command=self.second_derivative_selected_signal
-        ).pack(fill=tk.X, pady=(5, 0))
-        ttk.Button(
-            operations_section,
-            text="Convolve first two selected",
-            command=self.convolve_selected_signals
-        ).pack(fill=tk.X, pady=(5, 0))
-        ttk.Button(
-            operations_section,
-            text="Quantize selected signal",
-            command=self.quantize_selected_signal
-        ).pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(
-            operations_section,
-            text="DFT",
-            command=self.dft_selected_signal
-        ).pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(
-            operations_section,
-            text="IDFT",
-            command=self.idft_selected_signal
-        ).pack(fill=tk.X, pady=(5, 0))
-        ttk.Button(
-            operations_section,
-            text="Direct correlation",
-            command=self.direct_correlation_selected_signals
-        ).pack(fill=tk.X, pady=(8, 0))
-        ttk.Button(
-            operations_section,
-            text="Calculate time delay",
-            command=self.calculate_time_delay_selected_signals
-        ).pack(fill=tk.X, pady=(5, 0))
-        ttk.Button(
-            operations_section,
-            text="Classify by correlation",
-            command=self.classify_selected_signal
-        ).pack(fill=tk.X, pady=(5, 0))
-        ttk.Button(
-            operations_section,
-            text="Design and apply FIR filter",
-            command=self.design_and_apply_fir_filter
-        ).pack(fill=tk.X, pady=(5, 0))
-
-        ttk.Button(
-            self.process_tab,
-            text="Clear plot",
-            command=self.clear_plot
-        ).pack(fill=tk.X, side=tk.BOTTOM, pady=(2, 0))
+        operation_groups = [
+            (
+                "Combine & transform",
+                [
+                    ("Add signals", self.add_signals_gui),
+                    ("Subtract signals", self.subtract_signals_gui),
+                    ("Scale signal", self.multiply_selected_signal),
+                    ("Shift signal", self.shift_selected_signal),
+                    ("Reverse signal", self.reverse_selected_signal),
+                ]
+            ),
+            (
+                "Filter & convolve",
+                [
+                    ("Moving average", self.moving_average_selected_signal),
+                    ("First derivative", self.first_derivative_selected_signal),
+                    ("Second derivative", self.second_derivative_selected_signal),
+                    ("Convolve signals", self.convolve_selected_signals),
+                    ("FIR filter", self.design_and_apply_fir_filter),
+                ]
+            ),
+            (
+                "Analyze",
+                [
+                    ("Quantize", self.quantize_selected_signal),
+                    ("DFT", self.dft_selected_signal),
+                    ("IDFT", self.idft_selected_signal),
+                    ("Correlation", self.direct_correlation_selected_signals),
+                    ("Time delay", self.calculate_time_delay_selected_signals),
+                    ("Classify", self.classify_selected_signal),
+                ]
+            ),
+        ]
+        for group_title, actions in operation_groups:
+            group = ttk.LabelFrame(
+                self.process_content,
+                text=group_title,
+                padding=8
+            )
+            group.pack(fill=tk.X, pady=(0, 8))
+            group.columnconfigure(0, weight=1)
+            group.columnconfigure(1, weight=1)
+            for action_index, (label, command) in enumerate(actions):
+                row, column = divmod(action_index, 2)
+                ttk.Button(
+                    group,
+                    text=label,
+                    command=command,
+                    style="Action.TButton"
+                ).grid(
+                    row=row,
+                    column=column,
+                    sticky="ew",
+                    padx=(0, 4) if column == 0 else (4, 0),
+                    pady=3
+                )
 
         # ====================================================
         # PLOT PANEL
         # ====================================================
 
-        plot_toolbar = ttk.Frame(self.plot_frame)
+        plot_toolbar = ttk.Frame(
+            self.plot_frame,
+            style="PlotToolbar.TFrame"
+        )
         plot_toolbar.grid(row=0, column=0, sticky="ew", pady=(0, 8))
         plot_toolbar.columnconfigure(0, weight=1)
         ttk.Label(
@@ -433,7 +451,7 @@ class DSPApp:
 
         self.figure = Figure(figsize=(8, 6))
         self.ax = self.figure.add_subplot(111)
-        self.figure.patch.set_facecolor("#050505")
+        self.figure.patch.set_facecolor("#0f1a2b")
         self.canvas = FigureCanvasTkAgg(
             self.figure,
             master=self.plot_frame
@@ -443,22 +461,22 @@ class DSPApp:
             column=0,
             sticky="nsew"
         )
-        self.ax.set_facecolor("#050505")
-        self.ax.tick_params(colors="#d0d0d0")
-        self.ax.xaxis.label.set_color("#d0d0d0")
-        self.ax.yaxis.label.set_color("#d0d0d0")
+        self.ax.set_facecolor("#0f1a2b")
+        self.ax.tick_params(colors="#9aabc2")
+        self.ax.xaxis.label.set_color("#cbd5e1")
+        self.ax.yaxis.label.set_color("#cbd5e1")
         for spine in self.ax.spines.values():
-            spine.set_color("#475569")
-        self.ax.set_title("Select or generate a signal", color="#ffffff")
+            spine.set_color("#334760")
+        self.ax.set_title("Select or generate a signal", color="#e2e8f0")
         self.ax.set_xlabel("Sample index (n)")
         self.ax.set_ylabel("Amplitude")
-        self.ax.grid(True, alpha=0.18, color="#777777")
+        self.ax.grid(True, alpha=0.8, color="#26364f")
         self.figure.tight_layout()
         self.canvas.draw()
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def close(self):
-        self.sidebar_canvas.unbind_all("<MouseWheel>")
+        self.process_canvas.unbind_all("<MouseWheel>")
         self.canvas.get_tk_widget().destroy()
         self.figure.clear()
         self.root.destroy()
@@ -471,178 +489,208 @@ class DSPApp:
             pass
         style.configure(
             "TFrame",
-            background="#050505"
+            background="#0b1220"
         )
         style.configure(
             "Sidebar.TFrame",
-            background="#0d0d0d",
+            background="#111c30",
             relief="solid",
             borderwidth=1
         )
         style.configure(
             "SidebarContent.TFrame",
-            background="#0d0d0d"
+            background="#111c30"
         )
         style.configure(
             "PlotPanel.TFrame",
-            background="#0d0d0d",
+            background="#111c30",
             relief="solid",
             borderwidth=1
         )
         style.configure(
+            "PlotToolbar.TFrame",
+            background="#111c30",
+            borderwidth=0
+        )
+        style.configure(
             "Title.TLabel",
-            background="#050505",
-            foreground="#ffffff",
-            font=("Segoe UI", 24, "bold")
+            background="#0b1220",
+            foreground="#f1f5f9",
+            font=("Segoe UI", 25, "bold")
         )
         style.configure(
             "Subtitle.TLabel",
-            background="#050505",
-            foreground="#9a9a9a",
+            background="#0b1220",
+            foreground="#9aabc2",
             font=("Segoe UI", 10)
         )
         style.configure(
             "PlotTitle.TLabel",
-            background="#0d0d0d",
-            foreground="#ffffff",
+            background="#111c30",
+            foreground="#e6edf7",
             font=("Segoe UI", 15, "bold")
         )
         style.configure(
             "Status.TLabel",
-            background="#050505",
-            foreground="#d0d0d0",
-            font=("Segoe UI", 9)
+            background="#1a2e4b",
+            foreground="#9fc1ff",
+            font=("Segoe UI", 9, "bold"),
+            padding=(10, 6)
         )
         style.configure(
             "Hint.TLabel",
-            background="#0d0d0d",
-            foreground="#9a9a9a",
+            background="#111c30",
+            foreground="#9aabc2",
             font=("Segoe UI", 9)
         )
         style.configure(
             "TLabelframe",
-            background="#0d0d0d",
-            bordercolor="#2b2b2b"
+            background="#111c30",
+            bordercolor="#293a55",
+            relief="solid"
         )
         style.configure(
             "TLabelframe.Label",
-            background="#0d0d0d",
-            foreground="#ffffff",
-            font=("Segoe UI", 10, "bold")
+            background="#111c30",
+            foreground="#dbeafe",
+            font=("Segoe UI", 9, "bold")
+        )
+        style.configure(
+            "TLabel",
+            background="#111c30",
+            foreground="#e2e8f0",
+            font=("Segoe UI", 9)
         )
         style.configure(
             "TButton",
-            padding=(8, 6),
+            padding=(9, 7),
             font=("Segoe UI", 9),
-            background="#181818",
-            foreground="#f0f0f0"
+            background="#1b2b43",
+            foreground="#dbe7f8",
+            bordercolor="#334766",
+            focusthickness=0
         )
         style.map(
             "TButton",
-            background=[("active", "#303030")],
+            background=[("active", "#263b5a")],
             foreground=[("active", "#ffffff")]
         )
         style.configure(
-            "Accent.TButton",
-            background="#202020",
-            foreground="#ffffff",
+            "Action.TButton",
             padding=(8, 7),
+            font=("Segoe UI", 9),
+            background="#16243a",
+            foreground="#cbd9ee",
+            bordercolor="#273a56",
+            focusthickness=0
+        )
+        style.map(
+            "Action.TButton",
+            background=[("active", "#223553")],
+            foreground=[("active", "#bfdbfe")]
+        )
+        style.configure(
+            "Accent.TButton",
+            background="#3b82f6",
+            foreground="#ffffff",
+            padding=(9, 8),
             font=("Segoe UI", 9, "bold")
         )
         style.configure(
             "Wave.TButton",
-            background="#202020",
-            foreground="#ffffff",
-            padding=(6, 8),
+            background="#172b49",
+            foreground="#9bc3ff",
+            padding=(8, 8),
             font=("Segoe UI", 9, "bold")
         )
         style.map(
             "Wave.TButton",
-            background=[("active", "#303030")]
+            background=[("active", "#203c63")]
         )
         style.map(
             "Accent.TButton",
-            background=[("active", "#303030")],
+            background=[("active", "#2563eb")],
             foreground=[("active", "#ffffff")]
         )
         style.configure(
             "TRadiobutton",
-            background="#0d0d0d",
-            foreground="#d0d0d0",
+            background="#111c30",
+            foreground="#cbd5e1",
             font=("Segoe UI", 9)
         )
         style.configure(
             "TNotebook",
-            background="#050505",
+            background="#111c30",
             borderwidth=0
         )
         style.configure(
             "TNotebook.Tab",
-            background="#181818",
-            foreground="#9a9a9a",
-            padding=(12, 8),
+            background="#17263d",
+            foreground="#9aabc2",
+            padding=(14, 8),
             font=("Segoe UI", 9, "bold")
         )
         style.map(
             "TNotebook.Tab",
-            background=[("selected", "#ffffff")],
-            foreground=[("selected", "#050505")]
+            background=[("selected", "#263d5e"), ("active", "#203553")],
+            foreground=[("selected", "#bfdbfe"), ("active", "#bfdbfe")]
         )
         style.configure(
             "TCheckbutton",
-            background="#0d0d0d",
-            foreground="#f0f0f0",
-            font=("Segoe UI", 10),
-            padding=(4, 5)
+            background="#111c30",
+            foreground="#d2deed",
+            font=("Segoe UI", 9),
+            padding=(4, 4)
         )
         style.map(
             "TCheckbutton",
-            background=[("active", "#181818")],
-            foreground=[("active", "#ffffff")]
+            background=[("active", "#1c2e49")],
+            foreground=[("active", "#f1f5f9")]
         )
         style.configure(
             "TEntry",
-            fieldbackground="#050505",
-            foreground="#ffffff",
-            insertcolor="#ffffff"
+            fieldbackground="#0b1526",
+            foreground="#e2e8f0",
+            insertcolor="#e2e8f0",
+            bordercolor="#334766"
         )
         style.configure(
             "Treeview",
-            background="#0d0d0d",
-            fieldbackground="#0d0d0d",
-            foreground="#f0f0f0",
-            rowheight=28
+            background="#111c30",
+            fieldbackground="#111c30",
+            foreground="#d7e3f3",
+            rowheight=30
         )
         style.map(
             "Treeview",
-            background=[("selected", "#3a3a3a")],
-            foreground=[("selected", "#ffffff")]
+            background=[("selected", "#27456d")],
+            foreground=[("selected", "#f8fafc")]
         )
         style.configure(
             "Treeview.Heading",
-            background="#181818",
-            foreground="#ffffff",
+            background="#1a2a43",
+            foreground="#dbeafe",
             font=("Segoe UI", 9, "bold")
         )
         style.configure(
             "TScrollbar",
-            background="#181818",
-            troughcolor="#050505",
-            bordercolor="#050505",
-            arrowcolor="#aaaaaa"
+            background="#253650",
+            troughcolor="#0f1a2b",
+            bordercolor="#0f1a2b",
+            arrowcolor="#94a3b8"
         )
 
-    def _enable_sidebar_scrolling(self, _event=None):
-        self.sidebar_canvas.bind_all(
+    def _enable_process_scrolling(self, _event=None):
+        self.process_canvas.bind_all(
             "<MouseWheel>",
-            self._on_sidebar_mousewheel
+            self._on_process_mousewheel
         )
 
-    def _disable_sidebar_scrolling(self, _event=None):
-        self.sidebar_canvas.unbind_all("<MouseWheel>")
+    def _disable_process_scrolling(self, _event=None):
+        self.process_canvas.unbind_all("<MouseWheel>")
 
-    def _on_sidebar_mousewheel(self, event):
-        self.sidebar_canvas.yview_scroll(
+    def _on_process_mousewheel(self, event):
+        self.process_canvas.yview_scroll(
             int(-event.delta / 120),
             "units"
         )
@@ -664,7 +712,7 @@ class DSPApp:
         dialog.transient(self.root)
         dialog.grab_set()
         dialog.resizable(False, False)
-        dialog.configure(bg="#0d0d0d")
+        dialog.configure(bg="#111c30")
 
         fields = [
             ("Amplitude A:", "1.0"),
@@ -748,6 +796,13 @@ class DSPApp:
                 text="No signals loaded yet.",
                 style="Hint.TLabel"
             ).pack(anchor=tk.W)
+        visible_rows = min(max(len(self.signal_vars), 1), 3)
+        self.signal_checks_canvas.configure(height=visible_rows * 28)
+        if len(self.signal_vars) > 3:
+            self.signal_scrollbar.grid()
+        else:
+            self.signal_scrollbar.grid_remove()
+        self.update_selection_summary()
 
     def update_selection_order(self, index: int):
         if self.signal_vars[index].get():
@@ -755,6 +810,7 @@ class DSPApp:
                 self.selection_order.append(index)
         elif index in self.selection_order:
             self.selection_order.remove(index)
+        self.update_selection_summary()
 
     def set_all_selection(self, selected: bool):
         self.selection_order = []
@@ -762,6 +818,14 @@ class DSPApp:
             variable.set(selected)
             if selected:
                 self.selection_order.append(index)
+        self.update_selection_summary()
+
+    def update_selection_summary(self):
+        selected_count = len(self.get_selected_indices())
+        self.selection_summary.set(
+            f"{len(self.signals)} signals loaded · "
+            f"{selected_count} selected"
+        )
 
     # ========================================================
     # LOAD SIGNAL
@@ -1529,6 +1593,7 @@ class DSPApp:
         dialog.title("Quantization Results")
         dialog.geometry("720x440")
         dialog.transient(self.root)
+        dialog.configure(bg="#111c30")
 
         ttk.Label(
             dialog,
@@ -1610,7 +1675,13 @@ class DSPApp:
 
         for plot_index, (signal, title) in enumerate(zip(signals, titles)):
             indices, samples = signal
-            colors = ["#ffffff", "#ffb000", "#00d4ff", "#ff5c8a", "#9cff57"]
+            colors = [
+                "#60a5fa",
+                "#fb923c",
+                "#2dd4bf",
+                "#c084fc",
+                "#f472b6"
+            ]
             color = colors[plot_index % len(colors)]
             if self.display_mode.get() == "continuous":
                 self.ax.plot(
@@ -1631,23 +1702,24 @@ class DSPApp:
                 )
                 markerline.set_color(color)
                 stemlines.set_color(color)
-                baseline.set_color("#777777")
+                baseline.set_color("#667a96")
 
         self.ax.set_title("")
-        self.ax.set_facecolor("#050505")
-        self.ax.tick_params(colors="#d0d0d0")
-        self.ax.xaxis.label.set_color("#d0d0d0")
-        self.ax.yaxis.label.set_color("#d0d0d0")
+        self.ax.set_facecolor("#0f1a2b")
+        self.ax.tick_params(colors="#9aabc2")
+        self.ax.xaxis.label.set_color("#cbd5e1")
+        self.ax.yaxis.label.set_color("#cbd5e1")
         for spine in self.ax.spines.values():
-            spine.set_color("#475569")
+            spine.set_color("#334760")
         self.ax.set_xlabel("n")
         self.ax.set_ylabel("Amplitude")
-        self.ax.grid(True, alpha=0.18, color="#777777")
+        self.ax.grid(True, alpha=0.8, color="#26364f")
         if len(titles) > 1:
             legend = self.ax.legend()
-            legend.get_frame().set_facecolor("#181818")
+            legend.get_frame().set_facecolor("#111c30")
+            legend.get_frame().set_edgecolor("#334760")
             for text in legend.get_texts():
-                text.set_color("#ffffff")
+                text.set_color("#dbeafe")
         self.figure.tight_layout()
         self.canvas.draw()
 
@@ -1670,15 +1742,15 @@ class DSPApp:
         self.status_text.set("Plot cleared.")
         self.ax.clear()
 
-        self.ax.set_facecolor("#050505")
-        self.ax.tick_params(colors="#d0d0d0")
+        self.ax.set_facecolor("#0f1a2b")
+        self.ax.tick_params(colors="#9aabc2")
         for spine in self.ax.spines.values():
-            spine.set_color("#475569")
-        self.ax.set_title("Select or generate a signal", color="#ffffff")
+            spine.set_color("#334760")
+        self.ax.set_title("Select or generate a signal", color="#e2e8f0")
         self.ax.set_xlabel("Sample index (n)")
         self.ax.set_ylabel("Amplitude")
 
-        self.ax.grid(True, alpha=0.18, color="#777777")
+        self.ax.grid(True, alpha=0.8, color="#26364f")
 
         self.figure.tight_layout()
         self.canvas.draw()
@@ -1694,4 +1766,5 @@ if __name__ == "__main__":
 
     app = DSPApp(root)
 
+    root.state("zoomed")
     root.mainloop()
