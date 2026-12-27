@@ -12,7 +12,12 @@ from dsp_functions import (
     quantize_signal_with_intervals,
     discrete_fourier_transform,
     inverse_discrete_fourier_transform,
-    get_frequency_bins
+    get_frequency_bins,
+    direct_correlation,
+    calculate_time_delay,
+    classify_by_correlation,
+    design_fir_filter,
+    fast_convolute
 )
 
 import importlib.util
@@ -365,4 +370,163 @@ expected_frequency_bins = [
 report_test(
     "Frequency bins",
     values_match(frequency_bins, expected_frequency_bins, 1e-12)
+)
+
+
+# ============================================================
+# TASK 8 TESTCASES
+# ============================================================
+
+fir_root = Path(__file__).parent / "FIR testcases"
+
+fir_coefficient_cases = [
+    (
+        "Testcase 1",
+        "LPFCoefficients.txt",
+        "low",
+        1500.0,
+        None
+    ),
+    (
+        "Testcase 3",
+        "HPFCoefficients.txt",
+        "high",
+        1500.0,
+        None
+    ),
+    (
+        "Testcase 5",
+        "BPFCoefficients.txt",
+        "band pass",
+        150.0,
+        250.0
+    ),
+    (
+        "Testcase 7",
+        "BSFCoefficients.txt",
+        "band stop",
+        150.0,
+        250.0
+    )
+]
+
+for folder_name, output_name, filter_type, cutoff1, cutoff2 in fir_coefficient_cases:
+    case_folder = fir_root / folder_name
+    specifications = {}
+    for line in (case_folder / "Filter Specifications.txt").read_text().splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            specifications[key.strip()] = value.strip()
+
+    coefficients, _N, _window_name = design_fir_filter(
+        filter_type,
+        float(specifications["FS"]),
+        float(specifications["StopBandAttenuation"]),
+        float(specifications["TransitionBand"]),
+        cutoff1,
+        cutoff2
+    )
+    CompareSignals(
+        f"FIR coefficients - {folder_name}",
+        case_folder / output_name,
+        coefficients,
+        eps=0.001
+    )
+
+fir_ecg_cases = [
+    ("Testcase 2", "ecg400.txt", "ecg_low_pass_filtered.txt", "low", 1500.0, None),
+    ("Testcase 4", "ecg400.txt", "ecg_high_pass_filtered.txt", "high", 1500.0, None),
+    ("Testcase 6", "ecg400.txt", "ecg_band_pass_filtered.txt", "band pass", 150.0, 250.0),
+    ("Testcase 8", "ecg400.txt", "ecg_band_stop_filtered.txt", "band stop", 150.0, 250.0)
+]
+
+for folder_name, input_name, output_name, filter_type, cutoff1, cutoff2 in fir_ecg_cases:
+    case_folder = fir_root / folder_name
+    specifications = {}
+    for line in (case_folder / "Filter Specifications.txt").read_text().splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            specifications[key.strip()] = value.strip()
+
+    ecg_input = ReadSignalFile(str(case_folder / input_name))
+    coefficients, _N, _window_name = design_fir_filter(
+        filter_type,
+        float(specifications["FS"]),
+        float(specifications["StopBandAttenuation"]),
+        float(specifications["TransitionBand"]),
+        cutoff1,
+        cutoff2
+    )
+    direct_filtered = convolute(ecg_input, coefficients)
+    fast_filtered = fast_convolute(ecg_input, coefficients)
+    CompareSignals(
+        f"Direct FIR filtering - {folder_name}",
+        case_folder / output_name,
+        direct_filtered,
+        eps=0.001
+    )
+    CompareSignals(
+        f"Fast FIR filtering - {folder_name}",
+        case_folder / output_name,
+        fast_filtered,
+        eps=0.001
+    )
+
+
+# ============================================================
+# CORRELATION TEST CASE
+# ============================================================
+
+correlation_root = Path(__file__).parent / "Correlation testcases"
+raw_class_signal = ReadSignalFile(
+    str(correlation_root / "point3 Files" / "Class 1" / "down1.txt")
+)
+report_test(
+    "Read one-column classification signal",
+    len(raw_class_signal[1]) == 251
+    and raw_class_signal[0] == list(range(251))
+)
+
+class_a_templates = [
+    ReadSignalFile(str(path))
+    for path in sorted(
+        (correlation_root / "point3 Files" / "Class 1").glob("*.txt")
+    )
+]
+class_b_templates = [
+    ReadSignalFile(str(path))
+    for path in sorted(
+        (correlation_root / "point3 Files" / "Class 2").glob("*.txt")
+    )
+]
+for test_path in sorted(
+    (correlation_root / "point3 Files" / "Test Signals").glob("*.txt")
+):
+    test_signal = ReadSignalFile(str(test_path))
+    _prediction, class_a_average, class_b_average = classify_by_correlation(
+        test_signal,
+        class_a_templates,
+        class_b_templates
+    )
+    report_test(
+        f"Classification scores - {test_path.name}",
+        class_a_average < 1.0 and class_b_average < 1.0
+    )
+
+time_analysis_root = correlation_root / "Point2 Time analysis"
+time_signal1 = ReadSignalFile(
+    str(time_analysis_root / "TD_input signal1.txt")
+)
+time_signal2 = ReadSignalFile(
+    str(time_analysis_root / "TD_input signal2.txt")
+)
+time_correlation = direct_correlation(
+    time_signal1,
+    time_signal2,
+    True
+)
+time_delay = calculate_time_delay(time_correlation, 100.0)
+report_test(
+    "Correlation time delay",
+    abs(time_delay - 0.05) < 0.01
 )

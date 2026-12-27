@@ -1,8 +1,9 @@
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog
 from tkinter import ttk
+from pathlib import Path
 
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 
 from DSP_Task_TEST_functions import ReadSignalFile
@@ -22,7 +23,12 @@ from dsp_functions import (
     quantize_signal,
     discrete_fourier_transform,
     inverse_discrete_fourier_transform,
-    get_frequency_bins
+    get_frequency_bins,
+    direct_correlation,
+    calculate_time_delay,
+    classify_by_correlation,
+    design_fir_filter,
+    fast_convolute
 )
 
 
@@ -380,6 +386,26 @@ class DSPApp:
             text="IDFT",
             command=self.idft_selected_signal
         ).pack(fill=tk.X, pady=(5, 0))
+        ttk.Button(
+            operations_section,
+            text="Direct correlation",
+            command=self.direct_correlation_selected_signals
+        ).pack(fill=tk.X, pady=(8, 0))
+        ttk.Button(
+            operations_section,
+            text="Calculate time delay",
+            command=self.calculate_time_delay_selected_signals
+        ).pack(fill=tk.X, pady=(5, 0))
+        ttk.Button(
+            operations_section,
+            text="Classify by correlation",
+            command=self.classify_selected_signal
+        ).pack(fill=tk.X, pady=(5, 0))
+        ttk.Button(
+            operations_section,
+            text="Design and apply FIR filter",
+            command=self.design_and_apply_fir_filter
+        ).pack(fill=tk.X, pady=(5, 0))
 
         ttk.Button(
             self.process_tab,
@@ -405,7 +431,8 @@ class DSPApp:
             style="Hint.TLabel"
         ).grid(row=1, column=0, sticky="w", pady=(2, 0))
 
-        self.figure, self.ax = plt.subplots(figsize=(8, 6))
+        self.figure = Figure(figsize=(8, 6))
+        self.ax = self.figure.add_subplot(111)
         self.figure.patch.set_facecolor("#050505")
         self.canvas = FigureCanvasTkAgg(
             self.figure,
@@ -428,6 +455,13 @@ class DSPApp:
         self.ax.grid(True, alpha=0.18, color="#777777")
         self.figure.tight_layout()
         self.canvas.draw()
+        self.root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def close(self):
+        self.sidebar_canvas.unbind_all("<MouseWheel>")
+        self.canvas.get_tk_widget().destroy()
+        self.figure.clear()
+        self.root.destroy()
 
     def _configure_styles(self):
         style = ttk.Style(self.root)
@@ -751,6 +785,8 @@ class DSPApp:
             indices, samples = ReadSignalFile(
                 file_path
             )
+            if not samples:
+                raise ValueError("The selected file contains no signal samples.")
 
             signal: Signal = (
                 indices,
@@ -1120,6 +1156,290 @@ class DSPApp:
         )
         self.status_text.set(
             f"Reconstructed Signal {index + 1} using DFT followed by IDFT."
+        )
+
+    # =========================================================
+    # CORRELATION AND FIR FILTERING
+    # =========================================================
+
+    def direct_correlation_selected_signals(self):
+        selected = self.get_selected_indices()
+        if len(selected) != 2:
+            messagebox.showwarning(
+                "Invalid Selection",
+                "Select exactly two signals to calculate correlation."
+            )
+            return
+
+        try:
+            lags, correlation_samples = direct_correlation(
+                self.signals[selected[0]],
+                self.signals[selected[1]],
+                True
+            )
+        except ValueError as exception:
+            messagebox.showerror("Correlation Error", str(exception), parent=self.root)
+            return
+
+        correlation: Signal = (lags, correlation_samples)
+        self.plot_signal(correlation, "Periodic Direct Correlation")
+        self.status_text.set(
+            "Displayed periodic normalized direct correlation."
+        )
+
+    def calculate_time_delay_selected_signals(self):
+        selected = self.get_selected_indices()
+        if len(selected) != 2:
+            messagebox.showwarning(
+                "Invalid Selection",
+                "Select exactly two signals to calculate time delay."
+            )
+            return
+
+        sampling_frequency = simpledialog.askfloat(
+            "Time Delay",
+            "Enter the sampling frequency (Hz):",
+            minvalue=0.000001,
+            parent=self.root
+        )
+        if sampling_frequency is None:
+            return
+
+        try:
+            lags, correlation_samples = direct_correlation(
+                self.signals[selected[0]],
+                self.signals[selected[1]],
+                True
+            )
+            time_delay = calculate_time_delay(
+                (lags, correlation_samples),
+                sampling_frequency
+            )
+        except ValueError as exception:
+            messagebox.showerror("Time Delay Error", str(exception), parent=self.root)
+            return
+
+        self.plot_signal(
+            (lags, correlation_samples),
+            "Correlation Used for Time Delay"
+        )
+        messagebox.showinfo(
+            "Time Delay",
+            f"Estimated time delay = {time_delay:g} seconds",
+            parent=self.root
+        )
+        self.status_text.set(
+            f"Estimated time delay: {time_delay:g} seconds."
+        )
+
+    def read_correlation_templates(self, folder: str) -> list[Signal]:
+        templates = []
+        folder_path = Path(folder)
+        for file_path in sorted(folder_path.glob("*.txt")):
+            samples = []
+            for line in file_path.read_text().splitlines():
+                values = line.split()
+                if len(values) == 2:
+                    try:
+                        samples.append(float(values[1]))
+                    except ValueError:
+                        continue
+                elif len(values) == 1:
+                    try:
+                        samples.append(float(values[0]))
+                    except ValueError:
+                        continue
+            if samples:
+                templates.append((list(range(len(samples))), samples))
+        return templates
+
+    def classify_selected_signal(self):
+        index = self.get_selected_index()
+        if index is None:
+            return
+
+        class_a_folder = filedialog.askdirectory(
+            title="Select Class A Template Folder"
+        )
+        if not class_a_folder:
+            return
+        class_b_folder = filedialog.askdirectory(
+            title="Select Class B Template Folder"
+        )
+        if not class_b_folder:
+            return
+
+        class_a_templates = self.read_correlation_templates(class_a_folder)
+        class_b_templates = self.read_correlation_templates(class_b_folder)
+        if not class_a_templates or not class_b_templates:
+            messagebox.showerror(
+                "Template Error",
+                "Each class folder must contain at least one text signal.",
+                parent=self.root
+            )
+            return
+
+        try:
+            classification, class_a_average, class_b_average = (
+                classify_by_correlation(
+                    self.signals[index],
+                    class_a_templates,
+                    class_b_templates,
+                    True
+                )
+            )
+        except ValueError as exception:
+            messagebox.showerror("Classification Error", str(exception), parent=self.root)
+            return
+
+        messagebox.showinfo(
+            "Correlation Classification",
+            f"{classification}\n"
+            f"Class A average maximum correlation: {class_a_average:.6g}\n"
+            f"Class B average maximum correlation: {class_b_average:.6g}",
+            parent=self.root
+        )
+        self.status_text.set(
+            f"Selected signal classified as {classification}."
+        )
+
+    def design_and_apply_fir_filter(self):
+        filter_type = simpledialog.askstring(
+            "FIR Filter",
+            "Enter filter type: low, high, band pass, or band stop",
+            parent=self.root
+        )
+        if filter_type is None:
+            return
+        filter_type = filter_type.strip().lower()
+
+        sampling_frequency = simpledialog.askfloat(
+            "FIR Filter",
+            "Enter sampling frequency (Hz):",
+            minvalue=0.000001,
+            parent=self.root
+        )
+        if sampling_frequency is None:
+            return
+
+        attenuation = simpledialog.askfloat(
+            "FIR Filter",
+            "Enter stop-band attenuation (dB):",
+            minvalue=0.0,
+            parent=self.root
+        )
+        if attenuation is None:
+            return
+
+        transition_width = simpledialog.askfloat(
+            "FIR Filter",
+            "Enter transition width (Hz):",
+            minvalue=0.000001,
+            parent=self.root
+        )
+        if transition_width is None:
+            return
+
+        cutoff1 = simpledialog.askfloat(
+            "FIR Filter",
+            "Enter cutoff frequency F1 (Hz):",
+            minvalue=0.0,
+            parent=self.root
+        )
+        if cutoff1 is None:
+            return
+
+        cutoff2 = None
+        if filter_type in ("band pass", "bandpass", "band", "band stop", "bandstop"):
+            cutoff2 = simpledialog.askfloat(
+                "FIR Filter",
+                "Enter cutoff frequency F2 (Hz):",
+                minvalue=0.0,
+                parent=self.root
+            )
+            if cutoff2 is None:
+                return
+
+        try:
+            coefficients, N, window_name = design_fir_filter(
+                filter_type,
+                sampling_frequency,
+                attenuation,
+                transition_width,
+                cutoff1,
+                cutoff2
+            )
+        except ValueError as exception:
+            messagebox.showerror("FIR Filter Error", str(exception), parent=self.root)
+            return
+
+        save_path = filedialog.asksaveasfilename(
+            title="Save FIR Coefficients",
+            defaultextension=".txt",
+            filetypes=[("Text Files", "*.txt")]
+        )
+        if save_path:
+            with open(save_path, "w") as coefficient_file:
+                coefficient_file.write("0\n0\n")
+                coefficient_file.write(f"{N}\n")
+                for index, coefficient in zip(
+                    coefficients[0],
+                    coefficients[1]
+                ):
+                    coefficient_file.write(f"{index} {coefficient:.10g}\n")
+
+        selected = self.get_selected_indices()
+        if selected:
+            direct_result = convolute(
+                self.signals[selected[0]],
+                coefficients
+            )
+            fast_result = fast_convolute(
+                self.signals[selected[0]],
+                coefficients
+            )
+            self.plot_signals(
+                [direct_result, fast_result],
+                [
+                    "Direct FIR Convolution",
+                    "FFT/DFT FIR Convolution"
+                ]
+            )
+            filtered_save_path = filedialog.asksaveasfilename(
+                title="Save Filtered Signal",
+                initialfile="filtered_signal.txt",
+                defaultextension=".txt",
+                filetypes=[("Text Files", "*.txt")]
+            )
+            if filtered_save_path:
+                try:
+                    with open(filtered_save_path, "w") as filtered_file:
+                        filtered_file.write("0\n0\n")
+                        filtered_file.write(
+                            f"{len(direct_result[1])}\n"
+                        )
+                        for sample_index, sample in zip(
+                            direct_result[0],
+                            direct_result[1]
+                        ):
+                            filtered_file.write(
+                                f"{sample_index} {sample:.10g}\n"
+                            )
+                except OSError as exception:
+                    messagebox.showerror(
+                        "Save Filtered Signal Error",
+                        f"Could not save the filtered signal:\n{exception}",
+                        parent=self.root
+                    )
+        else:
+            self.plot_signal(
+                coefficients,
+                f"{filter_type.title()} FIR Coefficients"
+            )
+
+        self.status_text.set(
+            f"Designed {N}-tap {window_name} "
+            f"{filter_type.title()} FIR filter."
         )
 
     # ========================================================

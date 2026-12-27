@@ -279,3 +279,326 @@ def get_frequency_bins(
         sampling_frequency * frequency_index / sample_count
         for frequency_index in range(sample_count)
     ]
+
+
+def direct_correlation(
+    signal1: Signal,
+    signal2: Signal,
+    periodic: bool = True
+) -> tuple[list[int], list[float]]:
+    """Compute normalized cross-correlation for lags 0 through N - 1."""
+    indices1, samples1 = signal1
+    indices2, samples2 = signal2
+    if len(samples1) != len(samples2):
+        raise ValueError("Correlation requires two signals with the same length.")
+    if not samples1:
+        return [], []
+
+    count = len(samples1)
+    output_lags = list(range(count))
+    output_samples = []
+
+    for lag in output_lags:
+        correlation = 0.0
+        overlap_count = 0
+        for index in range(count):
+            if periodic:
+                second_index = (index + lag) % count
+                correlation += samples1[index] * samples2[second_index]
+                overlap_count += 1
+            else:
+                second_index = index + lag
+                if 0 <= second_index < count:
+                    correlation += samples1[index] * samples2[second_index]
+                    overlap_count += 1
+
+        if overlap_count == 0:
+            output_samples.append(0.0)
+            continue
+
+        if periodic:
+            denominator = math.sqrt(
+                sum(sample * sample for sample in samples1)
+                * sum(sample * sample for sample in samples2)
+            )
+        else:
+            shifted_samples = []
+            shifted_index = 0
+            for index in range(count):
+                second_index = index + lag
+                if 0 <= second_index < count:
+                    shifted_samples.append(samples2[second_index])
+                    shifted_index += 1
+            first_overlap = [
+                samples1[index]
+                for index in range(count)
+                if 0 <= index + lag < count
+            ]
+            denominator = math.sqrt(
+                sum(sample * sample for sample in first_overlap)
+                * sum(sample * sample for sample in shifted_samples)
+            )
+
+        output_samples.append(
+            correlation / denominator if denominator != 0 else 0.0
+        )
+
+    return output_lags, output_samples
+
+
+def calculate_time_delay(correlation, sampling_frequency):
+    if sampling_frequency <= 0:
+        raise ValueError("The sampling frequency must be greater than zero.")
+
+    lags, correlation_samples = correlation
+    if not correlation_samples:
+        raise ValueError("The correlation result is empty.")
+
+    maximum_index = 0
+    maximum_value = abs(correlation_samples[0])
+    for index in range(1, len(correlation_samples)):
+        current_value = abs(correlation_samples[index])
+        if current_value > maximum_value:
+            maximum_value = current_value
+            maximum_index = index
+
+    lag = lags[maximum_index]
+    time_delay = lag * (1.0 / sampling_frequency)
+    return time_delay
+
+
+def classify_by_correlation(
+    test_signal: Signal,
+    class_a_templates: list[Signal],
+    class_b_templates: list[Signal],
+    periodic: bool = True
+) -> tuple[str, float, float]:
+    """Classify a signal using average maximum correlation per category."""
+    class_a_scores = []
+    for template in class_a_templates:
+        _, correlation_samples = direct_correlation(
+            test_signal,
+            template,
+            periodic
+        )
+        class_a_scores.append(
+            max(abs(sample) for sample in correlation_samples)
+        )
+
+    class_b_scores = []
+    for template in class_b_templates:
+        _, correlation_samples = direct_correlation(
+            test_signal,
+            template,
+            periodic
+        )
+        class_b_scores.append(
+            max(abs(sample) for sample in correlation_samples)
+        )
+
+    if not class_a_scores or not class_b_scores:
+        raise ValueError("Both categories must contain at least one template.")
+
+    class_a_average = sum(class_a_scores) / len(class_a_scores)
+    class_b_average = sum(class_b_scores) / len(class_b_scores)
+    classification = "Class A" if class_a_average >= class_b_average else "Class B"
+    return classification, class_a_average, class_b_average
+
+
+def select_fir_window(stop_band_attenuation: float) -> tuple[str, float]:
+    """Select a window and its filter-order constant from attenuation."""
+    if stop_band_attenuation < 21:
+        return "Rectangular", 0.9
+    if stop_band_attenuation <= 44:
+        return "Hanning", 3.1
+    if stop_band_attenuation <= 53:
+        return "Hamming", 3.3
+    return "Blackman", 5.5
+
+
+def calculate_fir_length(
+    sampling_frequency: float,
+    transition_width: float,
+    stop_band_attenuation: float
+) -> tuple[int, str]:
+    """Calculate odd coefficient count N and the selected window name."""
+    if sampling_frequency <= 0:
+        raise ValueError("The sampling frequency must be greater than zero.")
+    if transition_width <= 0:
+        raise ValueError("The transition width must be greater than zero.")
+
+    window_name, window_constant = select_fir_window(
+        stop_band_attenuation
+    )
+    normalized_transition_width = transition_width / sampling_frequency
+    N = math.ceil(window_constant / normalized_transition_width)
+    if N % 2 == 0:
+        N += 1
+    return N, window_name
+
+
+def window_value(
+    window_name: str,
+    n: int,
+    N: int
+) -> float:
+    """Return a window sample for indices from -M to M."""
+    if N < 1:
+        raise ValueError("The coefficient count N must be greater than zero.")
+
+    angle = 2 * math.pi * n / N
+
+    if window_name == "Rectangular":
+        return 1.0
+    if window_name == "Hanning":
+        return 0.5 + 0.5 * math.cos(angle)
+    if window_name == "Hamming":
+        return 0.54 + 0.46 * math.cos(angle)
+    if window_name == "Blackman":
+        return (
+            0.42
+            + 0.5 * math.cos(
+                2 * math.pi * n / (N - 1)
+            )
+            + 0.08 * math.cos(
+                4 * math.pi * n / (N - 1)
+            )
+        )
+    raise ValueError("Unknown window name.")
+
+
+def sinc(value: float) -> float:
+    if abs(value) < 1e-12:
+        return 1.0
+    return math.sin(math.pi * value) / (math.pi * value)
+
+
+def design_fir_filter(
+    filter_type: str,
+    sampling_frequency: float,
+    stop_band_attenuation: float,
+    transition_width: float,
+    cutoff1: float,
+    cutoff2: float | None = None
+) -> tuple[Signal, int, str]:
+    """Design symmetric FIR coefficients using the window method."""
+    filter_type = filter_type.strip().lower()
+    N, window_name = calculate_fir_length(
+        sampling_frequency,
+        transition_width,
+        stop_band_attenuation
+    )
+    midpoint = (N - 1) // 2
+    half_transition = transition_width / 2
+
+    normalized_cutoff1 = 0.0
+    normalized_cutoff2 = 0.0
+    if filter_type == "low":
+        normalized_cutoff1 = (
+            cutoff1 + half_transition
+        ) / sampling_frequency
+    elif filter_type == "high":
+        normalized_cutoff1 = (
+            cutoff1 - half_transition
+        ) / sampling_frequency
+    elif filter_type in ("band pass", "bandpass", "band"):
+        if cutoff2 is None:
+            raise ValueError("Band-pass filtering requires two cutoff frequencies.")
+        normalized_cutoff1 = (
+            cutoff1 - half_transition
+        ) / sampling_frequency
+        normalized_cutoff2 = (
+            cutoff2 + half_transition
+        ) / sampling_frequency
+    elif filter_type in ("band stop", "bandstop", "band reject"):
+        if cutoff2 is None:
+            raise ValueError("Band-stop filtering requires two cutoff frequencies.")
+        normalized_cutoff1 = (
+            cutoff1 + half_transition
+        ) / sampling_frequency
+        normalized_cutoff2 = (
+            cutoff2 - half_transition
+        ) / sampling_frequency
+    else:
+        raise ValueError(
+            "Filter type must be low, high, band pass, or band stop."
+        )
+
+    coefficients = []
+    for index in range(-midpoint, midpoint + 1):
+        if filter_type == "low":
+            ideal = (
+                2 * normalized_cutoff1
+                * sinc(2 * normalized_cutoff1 * index)
+            )
+        elif filter_type == "high":
+            low_pass = (
+                2 * normalized_cutoff1
+                * sinc(2 * normalized_cutoff1 * index)
+            )
+            ideal = (1.0 if index == 0 else 0.0) - low_pass
+        elif filter_type in ("band pass", "bandpass", "band"):
+            low_pass1 = (
+                2 * normalized_cutoff1
+                * sinc(2 * normalized_cutoff1 * index)
+            )
+            low_pass2 = (
+                2 * normalized_cutoff2
+                * sinc(2 * normalized_cutoff2 * index)
+            )
+            ideal = low_pass2 - low_pass1
+        else:
+            low_pass1 = (
+                2 * normalized_cutoff1
+                * sinc(2 * normalized_cutoff1 * index)
+            )
+            low_pass2 = (
+                2 * normalized_cutoff2
+                * sinc(2 * normalized_cutoff2 * index)
+            )
+            ideal = (
+                (1.0 if index == 0 else 0.0)
+                - low_pass2
+                + low_pass1
+            )
+
+        coefficients.append(
+            ideal * window_value(window_name, index, N)
+        )
+
+    indices = list(range(-midpoint, midpoint + 1))
+    return (indices, coefficients), N, window_name
+
+
+def fast_convolute(signal1: Signal, signal2: Signal) -> Signal:
+    """Fast convolution using the project's DFT and inverse DFT functions."""
+    indices1, samples1 = signal1
+    indices2, samples2 = signal2
+    if not samples1 or not samples2:
+        return [], []
+
+    output_length = len(samples1) + len(samples2) - 1
+
+    padded1 = samples1 + [0.0] * (output_length - len(samples1))
+    padded2 = samples2 + [0.0] * (output_length - len(samples2))
+    amplitudes1, phases1 = discrete_fourier_transform(padded1)
+    amplitudes2, phases2 = discrete_fourier_transform(padded2)
+
+    result_amplitudes = [
+        amplitude1 * amplitude2
+        for amplitude1, amplitude2 in zip(amplitudes1, amplitudes2)
+    ]
+    result_phases = [
+        phase1 + phase2
+        for phase1, phase2 in zip(phases1, phases2)
+    ]
+    result = inverse_discrete_fourier_transform(
+        result_amplitudes,
+        result_phases
+    )
+    output_start = indices1[0] + indices2[0]
+    output_indices = [
+        output_start + offset
+        for offset in range(output_length)
+    ]
+    return output_indices, result

@@ -5,26 +5,43 @@
 # %%
 
 def ReadSignalFile(file_name):
-    expected_indices=[]
-    expected_samples=[]
     with open(file_name, 'r') as f:
-        line = f.readline()
-        line = f.readline()
-        line = f.readline()
-        line = f.readline()
-        while line:
-            # process line
-            L=line.strip()
-            if len(L.split(' '))==2:
-                L=line.split(' ')
-                V1=int(L[0])
-                V2=float(L[1])
-                expected_indices.append(V1)
-                expected_samples.append(V2)
-                line = f.readline()
-            else:
-                break
-    return expected_indices,expected_samples
+        lines = f.readlines()
+
+    expected_indices = []
+    expected_samples = []
+    for line in lines[3:]:
+        values = line.split()
+        if len(values) == 2:
+            expected_indices.append(int(values[0]))
+            expected_samples.append(float(values[1]))
+        elif values:
+            break
+
+    if expected_samples:
+        return expected_indices, expected_samples
+
+    if len(lines) <= 3:
+        return [], []
+
+    samples = []
+    for line_number, line in enumerate(lines, start=1):
+        values = line.split()
+        if not values:
+            continue
+        if len(values) != 1:
+            raise ValueError(
+                f"Expected one sample per line at "
+                f"{file_name}:{line_number}."
+            )
+        try:
+            samples.append(float(values[0]))
+        except ValueError as error:
+            raise ValueError(
+                f"Expected a numeric sample at {file_name}:{line_number}."
+            ) from error
+
+    return list(range(len(samples))), samples
 
 
 # %%
